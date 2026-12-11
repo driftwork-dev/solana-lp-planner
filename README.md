@@ -14,3 +14,7 @@ Compare Raydium, Orca, and Meteora liquidity pools side-by-side and backtest Ful
 
 ## Setup
 Open `docs/index.html` locally with any static server (`npx serve docs`) or visit the live deployment at https://driftwork-dev.github.io/solana-lp-planner/.
+
+## Screenshots
+![SOL Pool Backtest](docs/screenshot-sol.png)
+![JUP CLMM Backtest](docs/screenshot-jup.png)
