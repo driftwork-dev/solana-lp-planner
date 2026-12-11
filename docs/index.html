@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Solana LP Position Planner &amp; DEX Pool Backtester</title>
+  <style>
+    :root { --bg:#090d14; --panel:#121823; --panel2:#182132; --border:#243049; --text:#e8eef8; --muted:#8c9cb5; --accent:#38bdf8; --green:#22c55e; --red:#ef4444; --amber:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,system-ui,sans-serif; background:radial-gradient(circle at top left,#122238,var(--bg) 55%); color:var(--text); }
+    .wrap { max-width:1120px; margin:0 auto; padding:20px 16px 60px; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid var(--border); padding-bottom:16px; margin-bottom:20px; }
+    h1 { margin:0; font-size:21px; }
+    .sub { color:var(--muted); font-size:13px; margin-top:3px; }
+    .btn { background:var(--panel2); color:var(--text); border:1px solid var(--border); padding:9px 14px; border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; text-decoration:none; }
+    .btn.primary { background:linear-gradient(135deg,#0284c7,#6366f1); border:none; color:#fff; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:16px; }
+    .controls { display:grid; grid-template-columns:2fr 1fr 1fr 1fr auto; gap:10px; align-items:end; }
+    @media (max-width:850px){ .controls{ grid-template-columns:1fr 1fr; } }
+    label { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; margin-bottom:5px; }
+    input, select { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:9px; font-size:13px; }
+    .presets { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+    .pill { background:var(--panel2); border:1px solid var(--border); color:var(--muted); padding:5px 10px; border-radius:999px; font-size:12px; cursor:pointer; }
+    .pill:hover { color:var(--text); border-color:var(--accent); }
+    .grid { display:grid; grid-template-columns:1.1fr 1.2fr; gap:16px; }
+    @media (max-width:880px){ .grid{ grid-template-columns:1fr; } }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-size:11px; text-transform:uppercase; }
+    tr.pool-row { cursor:pointer; }
+    tr.pool-row:hover, tr.pool-row.active { background:var(--panel2); }
+    .kpis { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:14px; }
+    .kpi { background:var(--panel2); padding:11px 13px; border-radius:10px; }
+    .kpi .l { font-size:11px; color:var(--muted); text-transform:uppercase; }
+    .kpi .v { font-size:18px; font-weight:800; margin-top:4px; }
+    .chart-box { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px; }
+    .muted { color:var(--muted); }
+    footer { margin-top:24px; padding-top:14px; border-top:1px solid var(--border); display:flex; justify-content:space-between; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+    footer a { color:var(--accent); text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>📐 Solana LP Position Planner &amp; Pool Backtester</h1>
+        <div class="sub">Compare Raydium, Orca &amp; Meteora pools and backtest Fee APR vs. Impermanent Loss over real 30d CoinGecko OHLCV</div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn" id="connectBtn">👛 Connect Wallet</button>
+        <a class="btn primary" href="https://github.com/driftwork-dev/solana-lp-planner" target="_blank">GitHub Repo</a>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="controls">
+        <div>
+          <label>Solana Token Mint</label>
+          <input id="mintInp" type="text" value="So11111111111111111111111111111111111111112" />
+        </div>
+        <div>
+          <label>Deposit USD</label>
+          <input id="depInp" type="number" value="1000" min="10" />
+        </div>
+        <div>
+          <label>Pool Fee Tier (%)</label>
+          <select id="feeInp">
+            <option value="0.0005">0.05% (Tight CLMM)</option>
+            <option value="0.0025" selected>0.25% (Raydium/Standard)</option>
+            <option value="0.003">0.30% (Orca Standard)</option>
+            <option value="0.01">1.00% (Volatile Memes)</option>
+          </select>
+        </div>
+        <div>
+          <label>CLMM Range (±%)</label>
+          <select id="rangeInp">
+            <option value="0">Full Range (x·y=k)</option>
+            <option value="0.15">±15% Concentrated</option>
+            <option value="0.30" selected>±30% Balanced CLMM</option>
+            <option value="0.50">±50% Wide CLMM</option>
+          </select>
+        </div>
+        <button class="btn primary" id="loadPoolsBtn">Load Pools</button>
+      </div>
+      <div class="presets">
+        <span class="muted" style="font-size:12px">Presets:</span>
+        <span class="pill" data-mint="So11111111111111111111111111111111111111112">SOL (Wrapped)</span>
+        <span class="pill" data-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">JUP</span>
+        <span class="pill" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</span>
+        <span class="pill" data-mint="4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R">RAY</span>
+        <span class="pill" data-mint="EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm">WIF</span>
+        <span id="walletBadge" class="muted" style="font-size:12px;margin-left:auto"></span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3 style="margin:0 0 6px">🏊 Top Pools for Token</h3>
+        <div class="sub" style="margin-bottom:10px" id="poolsStatus">Loading Solana DEX pools...</div>
+        <table>
+          <thead><tr><th>Pool / DEX</th><th>TVL</th><th>24h Vol</th><th>Est Fee APR</th></tr></thead>
+          <tbody id="poolsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 4px" id="btTitle">📊 30-Day Historical Backtest</h3>
+        <div class="sub" style="margin-bottom:12px" id="btSub">Select a pool on the left to simulate exact 30d LP vs 50/50 HODL performance.</div>
+
+        <div class="kpis">
+          <div class="kpi"><div class="l">Simulated LP Value</div><div class="v" id="kLpVal">—</div></div>
+          <div class="kpi"><div class="l">50/50 HODL Value</div><div class="v" id="kHodlVal">—</div></div>
+          <div class="kpi"><div class="l">Est. Fee Earned (30d)</div><div class="v" id="kFees" style="color:var(--green)">—</div></div>
+          <div class="kpi"><div class="l">Impermanent Loss / Time In Range</div><div class="v" id="kIl">—</div></div>
+        </div>
+
+        <div class="chart-box">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:8px">
+            <span><span style="color:#38bdf8">●</span> LP Value vs <span style="color:#8c9cb5">●</span> 50/50 HODL (30d)</span>
+            <span id="kNetAlpha" style="font-weight:700">—</span>
+          </div>
+          <svg id="btSvg" viewBox="0 0 460 140" width="100%" height="140"></svg>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <div>Market &amp; Pool OHLCV powered by <a href="https://www.coingecko.com/en/api" target="_blank">CoinGecko API</a> / GeckoTerminal + Solana Mainnet RPC.</div>
+      <div>Built by <a href="https://github.com/driftwork-dev" target="_blank">driftwork-dev</a></div>
+    </footer>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
